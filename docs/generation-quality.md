@@ -212,3 +212,60 @@ clearance remains unresolved. Retain the original licence and notices and confir
 terms with the client before a public kiosk deployment.
 
 https://bfl.ai/licensing
+
+## Clear scene prompt revision
+
+`stadium-v4-clear-scene` begins with the venue purpose, capacity and setting,
+then presents the five architectural sections, camera requirements and plain
+prose for design variation. Seeds and internal variation keys stay in metadata.
+Concert venues use event-floor wording for transformable layouts and roof
+openings. See `prompt-example.txt` for the actual output for the 60,000-seat
+desert entertainment example using seed 42.
+
+The earlier benchmark measures v3 prompts. This revision has automated regression
+coverage but has not been visually benchmarked; clearer wording is not a measured
+guarantee of image adherence.
+
+## Day and night views
+
+Generation requests accept `view: "day"` (default) or `view: "night"`.
+The review screen exposes this rendering choice separately from the 15 approved
+questions. Each request produces one selected view. Night prompts specify stadium
+and architectural lighting with readable geometry; retries preserve the view.
+Athletics prompts require terracotta-red synthetic tracks with white lane markings.
+These changes use prompt version `stadium-v5-lighting`; visual adherence is not
+guaranteed and the earlier benchmark does not measure this revision.
+
+## Four-view gallery
+
+Choose **Create four views** on the review screen with the local FLUX backend.
+The API accepts `multiple_views: true` on the existing generation request. The
+worker first saves the original, then generates rear, left and aerial views in
+sequence. All three use the original archived PNG as their reference, preserving
+the resolved signature and day/night setting. No extra reference library is needed.
+
+Each angle has its own configured generation timeout, no automatic retry, recorded
+prompt, reference checksum, timing and optional pixel evaluation. A failed angle
+is unavailable in the gallery; successful images and the original remain saved.
+Archive manifests are updated after each angle. Interrupted jobs recover their
+last saved archive without automatically regenerating remaining angles. Download
+links serve checksum-checked images from the same protected API as the original.
+
+Four-view jobs occupy the serial worker longer, so the second kiosk may wait.
+Allow up to four per-image timeout budgets in deployment shutdown settings if
+all views must finish before shutdown. Progress counts completed views, not a
+fabricated percentage. These are AI interpretations of additional viewpoints,
+not a geometrically verified 3D model or interactive 360-degree panorama.
+Automated tests cover reference reuse, archive persistence and partial failures;
+visual consistency across the three new viewpoints has not been benchmarked.
+
+### Camera-change limitations and duplicate screening
+
+A real gallery run showed that FLUX can return near-copies of the reference even
+when the requested camera differs. Angle prompts now use short camera-edit
+instructions without repeating the original scene caption, and use distinct,
+reproducible seeds. This is not proof of a new viewpoint. A conservative dHash
+screen rejects candidates within four bits of the source composition (when both
+hashes are available). It may reject legitimate similar compositions and does
+not certify that remaining images show the requested angle. Rejected candidates
+remain on disk; their views are unavailable rather than presented as successful.

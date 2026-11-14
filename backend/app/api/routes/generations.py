@@ -25,7 +25,7 @@ router = APIRouter()
 def generate(request: Request, session_id: UUID, body: GenerateRequest):
     app = request.app
     settings = app.state.settings
-    fingerprint = hashlib.sha256(encode({"revision": body.revision, "accepted_notes": sorted(set(body.accepted_notes))}).encode()).hexdigest()
+    fingerprint = hashlib.sha256(encode({"revision": body.revision, "view": body.view, "multiple_views": body.multiple_views, "accepted_notes": sorted(set(body.accepted_notes))}).encode()).hexdigest()
     with app.state.db.connect(immediate=True) as db:
         row = session_row(db, session_id)
         existing = db.execute("SELECT * FROM jobs WHERE session_id=? AND request_id=?", (str(session_id), str(body.request_id))).fetchone()
@@ -33,6 +33,8 @@ def generate(request: Request, session_id: UUID, body: GenerateRequest):
             if existing["fingerprint"] != fingerprint:
                 raise HTTPException(409, "request_id already used with a different request")
             return job_view(existing)
+        if body.multiple_views and (settings.provider != "local" or settings.local_engine != "flux3"):
+            raise HTTPException(422, "Multiple views require the local FLUX image backend")
         if not configured(settings):
             raise HTTPException(503, "Configure the selected image provider in the server environment")
         if row["revision"] != body.revision:
@@ -54,10 +56,10 @@ def generate(request: Request, session_id: UUID, body: GenerateRequest):
         job_id, timestamp = str(uuid4()), now()
         payload = {"archive_reference": job_id, "session_id": str(session_id), "created_at": timestamp,
                    "station": row["station"], "language": row["language"], "answers": answers,
-                   "revision": body.revision, "accepted_notes": notes, "questionnaire_version": VERSION,
+                   "revision": body.revision, "view": body.view, "multiple_views": body.multiple_views, "accepted_notes": notes, "questionnaire_version": VERSION,
                    "software_version": __version__, "asset_version": "schematic-v1" if settings.provider == "mock" else None,
                    "provider": settings.provider, "model": app.state.provider.model,
-                   "design": build_design(answers, secrets.randbits(32)), "attempts": []}
+                   "design": build_design(answers, secrets.randbits(32), view=body.view), "attempts": []}
         db.execute("INSERT INTO jobs(id,session_id,request_id,fingerprint,status,created_at,updated_at,payload) VALUES (?,?,?,?,?,?,?,?)",
                    (job_id, str(session_id), str(body.request_id), fingerprint, "queued", timestamp, timestamp, encode(payload)))
         return job_view(db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
@@ -109,3 +111,21 @@ def cancel_generation(request: Request, job_id: UUID):
             (now(), str(job_id)),
         )
         return job_view(db.execute("SELECT * FROM jobs WHERE id=?", (str(job_id),)).fetchone())
+
+
+@router.get("/api/v1/generations/{job_id}/views/{angle}", dependencies=[Depends(kiosk_auth)])
+def get_angle(request: Request, job_id: UUID, angle: Literal["rear", "left", "aerial"]):
+    row = request.app.state.db.job(str(job_id))
+    if not row:
+        raise HTTPException(404, "Generation not found")
+    payload = json.loads(row["payload"])
+    entry = next((v for v in payload.get("gallery", []) if v["angle"] == angle and v["status"] == "completed"), None)
+    if row["status"] != "completed" or entry is None:
+        raise HTTPException(409, "This view is not ready")
+    path = request.app.state.settings.data_dir / "archive" / str(job_id) / "views" / f"{angle}.png"
+    try:
+        if sha(path.read_bytes()) != entry["image"]["sha256"]:
+            raise ValueError("checksum")
+    except (OSError, ValueError):
+        raise HTTPException(503, "View is missing or damaged")
+    return FileResponse(path, media_type="image/png")

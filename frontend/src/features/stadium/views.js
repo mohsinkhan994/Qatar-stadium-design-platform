@@ -117,6 +117,8 @@ function renderReview() {
   const warning = state.health?.is_mock ? `<div class="mock-banner" style="margin-top:16px"><span class="mock-dot"></span><span>This demo uses a labelled test schematic. Your choices and design story will be saved with it.</span></div>` : '';
   return shell(`<section class="step-shell">${renderProgress(state.questionnaire.questions.length - 1)}
     <div class="review-card"><div class="review-intro"><div><p class="eyebrow">One last look</p><h2>Your stadium, your choices.</h2><p class="muted" style="margin:0;font-size:14px">Check your selections before we create the final image.</p></div><button type="button" class="button secondary small" data-action="edit">Edit</button></div>
+    <div class="review-note"><h3>Choose your view</h3><p>Daylight shows materials and details. Night reveals the stadium lighting.</p><div role="group" aria-label="Image lighting"><button type="button" class="button ${state.view === 'day' ? '' : 'secondary'}" data-action="set-view" data-view="day" aria-pressed="${state.view === 'day'}">${state.view === 'day' ? '✓ ' : ''}Day view</button> <button type="button" class="button ${state.view === 'night' ? '' : 'secondary'}" data-action="set-view" data-view="night" aria-pressed="${state.view === 'night'}">${state.view === 'night' ? '✓ ' : ''}Night view</button></div></div>
+    ${state.health?.capabilities?.multiple_views ? `<div class="review-note"><h3>Explore more angles</h3><p>Create the original view plus rear, left and aerial views. This takes longer. AI views may differ in hidden details; this is not an interactive 3D model.</p><button type="button" class="button secondary small" data-action="set-multiple" aria-pressed="${state.multipleViews}">${state.multipleViews ? '✓ Four views selected' : 'Create four views'}</button></div>` : ''}
     <div class="review-answers">${entries}</div>
     ${notes.length ? `<div class="review-note"><h3>A quick design note</h3>${notes.map(note => `<p>${escapeHtml(note.message)}</p>`).join('')}<p style="margin-top:10px;font-weight:600">These notes keep your choices intact and guide how the concept is shown. Continue to confirm.</p></div>` : ''}</div>
     ${warning}<div class="survey-nav"><button type="button" class="button ghost" data-action="edit">← Edit choices</button><div class="survey-nav-right"><button type="button" class="button" data-action="generate" ${state.requestPending ? 'disabled' : ''}>Create my stadium <span class="button-arrow" aria-hidden="true">→</span></button></div></div>
@@ -126,6 +128,7 @@ function renderReview() {
 function renderGenerating() {
   const status = state.job?.status;
   let current = status === 'validating' ? 'Checking your design' : status === 'retrying' ? 'Refining your stadium' : status === 'saving' ? 'Saving your design' : status === 'queued' ? 'Joining the design queue' : 'Creating your stadium';
+  if (state.job?.views_requested === 4) current = `Creating your stadium views (${state.job.views_completed || 0} of 4 ready)`;
   let detail = state.health?.is_mock ? 'Drawing a clearly labelled development schematic.' : 'The image is taking shape. Your answers are safely saved.';
   return shell(`<section class="loading-view" aria-live="polite"><div class="loader-orbit"></div><p class="eyebrow">Your stadium is taking shape</p><h2>${escapeHtml(current)}</h2><p class="muted">${escapeHtml(detail)}</p><div class="loading-progress"><span></span></div><div class="loading-steps"><span class="active">01 &nbsp; Building the concept</span><span class="${status === 'saving' ? 'active' : ''}">02 &nbsp; Saving your design</span><span>03 &nbsp; Ready to reveal</span></div><p class="muted" style="margin:24px 0 0;font-size:12px">Please keep this screen open.</p></section>`);
 }
@@ -138,16 +141,21 @@ function renderError() {
 function renderResult() {
   const result = state.job.result;
   const design = result.design;
+  const gallery = [{angle:'original', status:'completed', image_url:result.image_url}, ...(result.gallery || [])];
+  const chosen = gallery.find(v=>v.angle === state.galleryAngle && v.status === 'completed') || gallery[0];
+  const angleNames = {original:'Original', rear:'Rear', left:'Left', aerial:'Aerial'};
   const mock = state.job.is_mock;
   const questions = state.questionnaire.questions;
   const choice = key => displayAnswer(questions.find(q=>q.id===key),result.answers[key]);
   const facts = [['Theme & style', `${choice('theme')} · ${choice('style')}`], ['Signature feature', design.signature], ['Innovation', choice('innovation')], ['Technology', choice('technologies')], ['Future legacy', choice('legacy')]];
   return shell(`<section class="reveal-grid">
-    <figure class="result-art"><img src="${escapeHtml(result.image_url)}" alt="${mock ? 'Labelled test schematic for' : 'AI generated concept of'} ${escapeHtml(design.title)}"/><figcaption><span>${mock ? 'Development test schematic' : 'AI concept visualisation'}</span><span>${result.image.width} × ${result.image.height}</span></figcaption></figure>
-    <div class="result-copy"><p class="eyebrow">Your stadium is ready</p><h1>${escapeHtml(design.title)}</h1><div class="capacity-chip">◎ &nbsp; ${escapeHtml(design.capacity)} spectators</div>
+    <figure class="result-art"><img src="${escapeHtml(chosen.image_url)}" alt="${mock ? 'Labelled test schematic for' : 'AI generated concept of'} ${escapeHtml(design.title)}"/><figcaption><span>${angleNames[chosen.angle]} · ${mock ? 'Development test schematic' : 'AI concept visualisation'}</span><span>${result.image.width} × ${result.image.height}</span></figcaption></figure>
+    <div class="result-copy">
+      ${gallery.length > 1 ? `<div class="review-note"><h3>Explore your stadium</h3><div role="group" aria-label="Stadium angles">${gallery.map(v=>`<button type="button" class="button ${chosen.angle === v.angle ? '' : 'secondary'} small" data-action="gallery-angle" data-angle="${v.angle}" aria-pressed="${chosen.angle === v.angle}" ${v.status !== 'completed' ? 'disabled' : ''}>${angleNames[v.angle]}${v.status !== 'completed' ? ' · unavailable' : ''}</button>`).join(' ')}</div><p>Reference-guided views may differ in hidden details.</p></div>` : ''}
+      <p class="eyebrow">Your stadium is ready</p><h1>${escapeHtml(design.title)}</h1><div class="capacity-chip">◎ &nbsp; ${escapeHtml(design.capacity)} spectators</div>
       ${mock ? '<div class="mock-banner" style="margin:0 0 17px"><span class="mock-dot"></span>Test schematic — not an AI generated stadium image.</div>' : ''}
       <p class="story">${escapeHtml(design.summary)}</p><div class="result-facts">${facts.map(([label,value])=>`<div><div class="fact-label">${escapeHtml(label)}</div><div class="fact-value">${escapeHtml(value)}</div></div>`).join('')}</div>
-      <div class="result-actions"><button class="button" data-action="finish">Finish experience <span class="button-arrow" aria-hidden="true">→</span></button><a class="button secondary" href="${escapeHtml(result.image_url)}" download="${escapeHtml(design.title.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}.png">Save image ↓</a></div>
+      <div class="result-actions"><button class="button secondary" data-action="configure-views">Change view options</button><button class="button" data-action="finish">Finish experience <span class="button-arrow" aria-hidden="true">→</span></button><a class="button secondary" href="${escapeHtml(chosen.image_url)}" download="${escapeHtml(design.title.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}.png">Save image ↓</a></div>
       <p class="reference-line">Saved to the museum archive · <strong>${escapeHtml(result.archive_reference)}</strong></p>
     </div>
   </section>`);

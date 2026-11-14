@@ -63,7 +63,7 @@ class Worker:
                         "signature": {"mode": "text", "text": original_signature},
                     }
                     payload["design"] = build_design(
-                        retry_answers, secrets.randbits(32)
+                        retry_answers, secrets.randbits(32), view=payload["design"].get("view", "day")
                     )
                     if correction:
                         import json as json_data
@@ -190,6 +190,11 @@ class Worker:
                 )
                 self.db.update_job(job_id, "saving", payload)
                 save_archive(self.settings.data_dir, job_id, payload, full, thumb)
+                if payload.get("multiple_views"):
+                    from .angles import generate_angles
+                    generate_angles(self, job_id, payload, full, thumb)
+                    payload["duration_seconds"] = round(time.monotonic() - started, 3)
+                    save_archive(self.settings.data_dir, job_id, payload, full, thumb)
                 self.db.update_job(job_id, "completed", payload)
                 return
             raise ProviderError(

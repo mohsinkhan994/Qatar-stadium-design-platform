@@ -3,7 +3,7 @@ import unicodedata
 
 from .catalog import BY_ID, labels
 
-PROMPT_VERSION = "stadium-v3-architecture"
+PROMPT_VERSION = "stadium-v5-lighting"
 
 
 class InputError(ValueError):
@@ -114,7 +114,9 @@ def compatibility(answers):
     return notes
 
 
-def build_design(answers, seed):
+def build_design(answers, seed, view="day"):
+    if view not in {"day", "night"}:
+        raise InputError("view must be day or night")
     selected = labels(answers)
     rng = random.Random(seed)
     signatures = {
@@ -190,7 +192,16 @@ def build_design(answers, seed):
     from .architecture import architecture
 
     structured = architecture(answers, signature, seed)
+    lighting = (
+        "NIGHT VIEW: Render after sunset under a dark blue night sky. Illuminate the playing or event surface with realistic stadium floodlights. Show facade lighting, lit entrances, concourse lights and illuminated pedestrian paths. Preserve the selected material colours and lighting mood. Balance exposure so the roof, interior layout and signature feature remain clearly visible; avoid blown-out lights and large unreadable black areas."
+        if view == "night" else
+        "DAY VIEW: Render in daylight with realistic shadows and the selected lighting mood. Keep the stadium geometry and material colours clearly visible."
+    )
+    for key in ("prompt", "flux_prompt"):
+        structured[key] = lighting + "\n\n" + structured[key]
+    local_prompt = lighting + " " + local_prompt.replace("Realistic daylight,", "Realistic illumination,")
     return {
+        "view": view,
         **structured,
         "title": title,
         "summary": story,

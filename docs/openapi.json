@@ -586,6 +586,74 @@
         }
       }
     },
+    "/api/v1/generations/{job_id}/views/{angle}": {
+      "get": {
+        "summary": "Get Angle",
+        "operationId": "get_angle_api_v1_generations__job_id__views__angle__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "angle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rear",
+                "left",
+                "aerial"
+              ],
+              "type": "string",
+              "title": "Angle"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/archive": {
       "get": {
         "summary": "Archive",
@@ -942,6 +1010,20 @@
       },
       "GenerateRequest": {
         "properties": {
+          "multiple_views": {
+            "type": "boolean",
+            "title": "Multiple Views",
+            "default": false
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "day",
+              "night"
+            ],
+            "title": "View",
+            "default": "day"
+          },
           "request_id": {
             "type": "string",
             "format": "uuid",

@@ -35,7 +35,8 @@ def test_track_camera_and_solar_priority():
     d = build_design(
         {**ANSWERS, "use": "athletics", "roof": "open", "setting": "sea"}, 9
     )
-    assert "eight marked lanes" in d["prompt"]
+    assert "eight clearly marked white lanes" in d["prompt"]
+    assert "terracotta-red" in d["prompt"]
     assert "entire eight-lane oval track" in d["variation"]["camera"]
     assert "coastline" in d["variation"]["camera"]
     assert "outside the uncovered bowl" in d["prompt"]
@@ -134,3 +135,33 @@ def test_local_visual_evaluator_receives_remaining_deadline():
 
     result = evaluate_image(Evaluator(), b"pixels", {}, timeout=1.25)
     assert result["status"] == "passed"
+
+
+def test_concert_prompt_keeps_event_layout_and_uses_plain_variation():
+    design = build_design(
+        {
+            **ANSWERS,
+            "use": "entertainment",
+            "roof": "retractable",
+            "innovation": "transformable_field",
+        },
+        42,
+    )
+    prompt = design["flux_prompt"]
+    assert "Create one photorealistic architectural visualization" in prompt
+    assert "concert configuration: an event floor, stage" in prompt
+    assert "a coherent field configuration" not in prompt.lower()
+    assert "reveal the event floor" in prompt.lower()
+    assert '"facade_rhythm"' not in prompt
+    assert '"seed"' not in prompt
+    assert "CAMERA AND VISIBILITY:" in prompt
+    assert prompt == design["prompt"]
+
+
+def test_night_view_is_explicit_and_keeps_colour_and_geometry():
+    d = build_design({**ANSWERS, "use": "athletics"}, 42, view="night")
+    assert d["view"] == "night"
+    assert d["flux_prompt"].startswith("NIGHT VIEW:")
+    assert "stadium floodlights" in d["flux_prompt"]
+    assert "terracotta-red" in d["flux_prompt"]
+    assert "Realistic daylight" not in d["local_prompt"]

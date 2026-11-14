@@ -20,7 +20,7 @@ def health(request: Request):
             "version": __version__, "provider": settings.provider, "model": app.state.provider.model,
             "provider_configured": configured(settings),
             "pending_jobs": pending, "free_disk_mb": free // 1024**2,
-            "capabilities": {"languages": ["en"], "arabic_copy": "pending museum approval",
+            "capabilities": {"multiple_views": settings.provider == "local" and settings.local_engine == "flux3", "languages": ["en"], "arabic_copy": "pending museum approval",
                              "free_text_signature": settings.allow_free_text,
                              "offline_ai": settings.provider == "local" and configured(settings),
                              "mock_mode": settings.provider == "mock"}}

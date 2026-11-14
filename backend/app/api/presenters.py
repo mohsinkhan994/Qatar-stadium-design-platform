@@ -23,8 +23,11 @@ def job_view(row):
               "provider": payload["provider"], "is_mock": payload["provider"] == "mock",
               "can_finish": completed,
               "error": {"code": row["error_code"], "message": row["error_message"]} if row["error_code"] else None}
+    result["views_completed"] = sum(v.get("status") == "completed" for v in payload.get("gallery", [])) + (1 if "image" in payload else 0)
+    result["views_requested"] = 4 if payload.get("multiple_views") else 1
     if completed:
         result["result"] = {
+            "gallery": [{"angle": v["angle"], "status": v["status"], "image_url": f"/api/v1/generations/{row['id']}/views/{v['angle']}" if v["status"] == "completed" else None} for v in payload.get("gallery", [])],
             "archive_reference": row["id"], "answers": payload["answers"],
             "design": {k: v for k, v in payload["design"].items()
                        if k not in {"prompt", "local_prompt", "flux_prompt", "sections", "constraints", "reference"}},

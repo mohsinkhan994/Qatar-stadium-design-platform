@@ -13,14 +13,14 @@ function setError(error) {
 
 function saveLocal() {
   if (!state.session) return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({id:state.session.id, phase:state.phase, questionIndex:state.questionIndex}));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({id:state.session.id, phase:state.phase, questionIndex:state.questionIndex, view:state.view, multiple_views:state.multipleViews}));
 }
 
 async function beginSession() {
   state.requestPending = true; state.error = ''; render();
   try {
     state.session = await request('/api/v1/sessions', {method:'POST', body:JSON.stringify({language:'en'})});
-    state.answers = {}; state.revision = state.session.revision; state.questionIndex = 0;
+    state.answers = {}; state.multipleViews = false; state.galleryAngle = 'original'; state.view = 'day'; state.revision = state.session.revision; state.questionIndex = 0;
     state.notice = ''; state.phase = 'question'; saveLocal(); render();
     focusQuestion();
   } catch (error) { state.phase = 'home'; setError(error); }
@@ -77,7 +77,7 @@ async function startGeneration() {
     let requestId = localStorage.getItem(key);
     if (!requestId) { requestId = crypto.randomUUID(); localStorage.setItem(key, requestId); }
     const job = await request(`/api/v1/sessions/${state.session.id}/generations`, {
-      method:'POST', body:JSON.stringify({request_id:requestId, revision:state.revision, accepted_notes:acceptedNotes}),
+      method:'POST', body:JSON.stringify({request_id:requestId, revision:state.revision, accepted_notes:acceptedNotes, view:state.view, multiple_views:state.multipleViews}),
     });
     state.job = job; localStorage.setItem(`qma-stadium-job-${state.session.id}`,job.id);
     state.phase = job.status === 'completed' ? 'result' : ['failed','interrupted','cancelled'].includes(job.status) ? 'error' : 'generating'; saveLocal(); render();
@@ -135,6 +135,8 @@ async function resume() {
   if (!saved?.id) return;
   try {
     const session = await request(`/api/v1/sessions/${saved.id}`);
+    state.multipleViews = saved.multiple_views === true;
+    state.view = saved.view === 'night' ? 'night' : 'day';
     state.session=session; state.answers=session.answers; state.revision=session.revision;
     state.questionIndex=Math.min(Number(saved.questionIndex)||0,state.questionnaire.questions.length-1);
     const active = session.generations.find(job=>['queued','generating','validating','retrying','saving'].includes(job.status));
@@ -195,6 +197,23 @@ app.addEventListener('click', async event => {
   if (action === 'review') return goReview();
   if (action === 'edit') {
     state.phase='question'; state.questionIndex=0; saveLocal(); render(); return;
+  }
+  if (action === 'gallery-angle') { state.galleryAngle = button.dataset.angle; render(); return; }
+  if (action === 'set-multiple') {
+    if (state.requestPending) return;
+    state.multipleViews = !state.multipleViews; saveLocal(); render(); return;
+  }
+  if (action === 'set-view') {
+    if (state.requestPending) return;
+    state.view = button.dataset.view === 'night' ? 'night' : 'day';
+    saveLocal(); render(); return;
+  }
+  if (action === 'configure-views') {
+    if (state.requestPending) return;
+    localStorage.removeItem(`qma-stadium-request-${state.session.id}`);
+    state.view = state.job?.result?.design?.view || state.view || 'day';
+    state.multipleViews = (state.job?.result?.gallery || []).length > 0;
+    return goReview();
   }
   if (action === 'generate') return startGeneration();
   if (action === 'retry') return retryGeneration();
